@@ -124,6 +124,7 @@ async def run_agent(
     so earlier turns (thinking blocks included) go back to the API unchanged.
     """
     ensure_database()
+    owns_client = client is None
     client = client or anthropic.AsyncAnthropic()
     messages = history if history is not None else []
     start = len(messages)
@@ -142,6 +143,9 @@ async def run_agent(
         if root is exc:
             raise
         raise root from None
+    finally:
+        if owns_client:
+            await client.close()  # close it inside this event loop, before asyncio.run() ends it
     if result.stop_reason == "refusal":
         del messages[start:]  # keep a declined turn out of the chat history
     return result

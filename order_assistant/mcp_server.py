@@ -69,7 +69,7 @@ class AuditLog:
 def build_server(principal: Principal, db_path: Path | None = None, audit_path: Path | None = None) -> MCPServer:
     connect_read_only(db_path).close()  # fail fast if the database is missing
 
-    def query(sql: str, params: tuple = ()) -> list:
+    def fetch_all(sql: str, params: tuple = ()) -> list:
         """Run one read-only query on a fresh connection (tools run in worker threads)."""
         conn = connect_read_only(db_path)
         try:
@@ -77,8 +77,8 @@ def build_server(principal: Principal, db_path: Path | None = None, audit_path: 
         finally:
             conn.close()
 
-    def query_one(sql: str, params: tuple = ()):
-        rows = query(sql, params)
+    def fetch_one(sql: str, params: tuple = ()):
+        rows = fetch_all(sql, params)
         return rows[0] if rows else None
 
     audit = AuditLog(audit_path or Path(os.environ.get("AUDIT_LOG_PATH", DEFAULT_AUDIT_LOG)))
@@ -118,7 +118,7 @@ def build_server(principal: Principal, db_path: Path | None = None, audit_path: 
         if not words or len(query) > 100:
             raise ToolError("query must be 1-100 characters")
         results = []
-        for row in query("SELECT sku, name, category, list_price, stock FROM products ORDER BY sku"):
+        for row in fetch_all("SELECT sku, name, category, list_price, stock FROM products ORDER BY sku"):
             text = f"{row['sku']} {row['name']} {row['category']}".lower()
             if all(w in text or w.rstrip("s") in text for w in words):
                 results.append(
@@ -137,14 +137,14 @@ def build_server(principal: Principal, db_path: Path | None = None, audit_path: 
         oid = order_id.strip().lstrip("#")
         if not ORDER_ID.match(oid):
             raise ToolError("order_id must be an order number made of digits, for example 1001")
-        row = query_one("SELECT * FROM orders WHERE id = ?", (oid,))
+        row = fetch_one("SELECT * FROM orders WHERE id = ?", (oid,))
         not_found = f"No order {oid} on this customer's account."
         if row is None:
             raise ToolError(not_found)
         if not principal.can_see_order(row["customer_id"]):
             # Same message as "not found", so the tool never confirms that another customer's order exists.
             raise PermissionDenied(not_found)
-        items = query(
+        items = fetch_all(
             "SELECT oi.sku, p.name, oi.qty, oi.unit_price FROM order_items oi "
             "JOIN products p ON p.sku = oi.sku WHERE oi.order_id = ? ORDER BY oi.rowid",
             (oid,),
@@ -164,21 +164,21 @@ def build_server(principal: Principal, db_path: Path | None = None, audit_path: 
         """Calculate a price quote for a basket for the signed-in customer: bulk discount, customer-tier discount, coupon, tax and shipping."""
         if not items or len(items) > 20:
             raise ToolError("a quote needs between 1 and 20 items")
-        catalogue = {r["sku"]: r for r in query("SELECT sku, name, list_price FROM products")}
+        catalogue = {r["sku"]: r for r in fetch_all("SELECT sku, name, list_price FROM products")}
         unknown = [i.sku for i in items if i.sku.strip().upper() not in catalogue]
         if unknown:
             raise ToolError(f"Unknown SKU(s): {', '.join(unknown)}. Use search_products to find the right SKU.")
 
         tier = "standard"
         if principal.customer_id:
-            row = query_one("SELECT tier FROM customers WHERE id = ?", (principal.customer_id,))
+            row = fetch_one("SELECT tier FROM customers WHERE id = ?", (principal.customer_id,))
             tier = row["tier"] if row else "standard"
 
         notes: list[str] = []
         coupon = None
         if coupon_code:
             code = coupon_code.strip().upper()
-            row = query_one("SELECT * FROM coupons WHERE code = ?", (code,))
+            row = fetch_one("SELECT * FROM coupons WHERE code = ?", (code,))
             if row is None or not row["active"]:
                 notes.append(f"Coupon {code} is not valid (unknown or expired), so it was not applied.")
             else:
@@ -200,7 +200,7 @@ def build_server(principal: Principal, db_path: Path | None = None, audit_path: 
 
     def get_product_cost(sku: str) -> dict[str, Any]:
         """Internal, staff only: cost price and gross margin for a product."""
-        row = query_one("SELECT * FROM products WHERE sku = ?", (sku.strip().upper(),))
+        row = fetch_one("SELECT * FROM products WHERE sku = ?", (sku.strip().upper(),))
         if row is None:
             raise ToolError(f"Unknown SKU: {sku}")
         price, cost = Decimal(row["list_price"]), Decimal(row["cost_price"])

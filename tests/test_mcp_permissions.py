@@ -65,6 +65,14 @@ def test_support_bot_cannot_call_a_tool_it_was_not_given():
     assert "31.50" not in text(result)
 
 
+def test_product_search_finds_products():
+    for query, sku in [("USB-C cables", "CAB-USB-C"), ("wireless mouse", "MS-WL"), ("27-inch 4K monitor", "MON-27")]:
+        result = call("support_bot", "C001", "search_products", {"query": query})
+        assert not result.is_error, text(result)
+        assert sku in text(result)
+    assert "MON-27" not in text(call("support_bot", "C001", "search_products", {"query": "keyboard"}))
+
+
 def test_customer_can_read_own_order():
     result = call("support_bot", "C001", "get_order", {"order_id": "1001"})
     assert not result.is_error
