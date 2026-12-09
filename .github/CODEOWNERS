@@ -1,0 +1,10 @@
+# Changes to these paths need a review from their owner.
+# Before using this for real: replace the placeholder owners below with real GitHub
+# users or teams, and turn on "Require review from Code Owners" in the branch
+# protection rule (or ruleset) for main. The AI agent's account must not be an owner.
+
+/order_assistant/pricing.py   @PRICING_OWNER
+/tests/golden/                @PRICING_OWNER
+/config/tool_policy.json      @SECURITY_OWNER
+/.github/                     @SECURITY_OWNER
+/scripts/                     @SECURITY_OWNER

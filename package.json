@@ -1,0 +1,8 @@
+{
+  "name": "order-assistant-evals",
+  "private": true,
+  "description": "Pins the promptfoo version used by evals/run_evals.py",
+  "devDependencies": {
+    "promptfoo": "0.120.19"
+  }
+}

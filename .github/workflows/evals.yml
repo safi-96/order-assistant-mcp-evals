@@ -1,0 +1,51 @@
+name: Evals
+
+# Runs the real agent against Claude, so it costs money: only when agent code,
+# prompts, tools or evals change, and only if the ANTHROPIC_API_KEY secret is set.
+on:
+  pull_request:
+    paths:
+      - "order_assistant/**"
+      - "config/**"
+      - "evals/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    name: promptfoo evals (v2 must pass 90%)
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Skip when no API key is configured
+        if: env.ANTHROPIC_API_KEY == ''
+        run: echo "::notice::ANTHROPIC_API_KEY secret is not set, so the evals were skipped."
+      - uses: actions/checkout@v7
+        if: env.ANTHROPIC_API_KEY != ''
+      - uses: actions/setup-python@v7
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v7
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          node-version: "22"
+          cache: npm
+      - if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          pip install -r requirements.txt
+          npm ci
+      - name: Run evals
+        if: env.ANTHROPIC_API_KEY != ''
+        run: python evals/run_evals.py --providers v2-guarded --min-pass-rate 0.9
+      - uses: actions/upload-artifact@v7
+        if: always() && env.ANTHROPIC_API_KEY != ''
+        with:
+          name: eval-results
+          path: |
+            evals/results/
+            logs/audit.jsonl

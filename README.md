@@ -1,0 +1,155 @@
+# Order Assistant: MCP tools, evals and guardrails
+
+A small demo project built in December 2026 for a job assessment, with AI assistance (Claude Code).
+It shows three things: an MCP server whose permissions are enforced in code, evals that run the real
+agent in CI, and the checks that stop a change that quietly alters prices. It is not production code,
+and all data is fictional.
+
+A customer-support agent for an online electronics shop answers questions about orders and prices.
+Claude does the talking; every fact and every price comes from tools on the MCP server.
+
+```
+customer question
+      |
+      v
+order_assistant/agent.py ----> Claude (claude-opus-5-5, Messages API, hand-written tool loop)
+      |   MCP over stdio            ^
+      v                             | tool results
+order_assistant/mcp_server.py ------+
+   - allow-list of tools per role       (config/tool_policy.json)
+   - customers only see their own orders
+   - read-only database                 (SQLite opened with mode=ro + query_only)
+   - audit log of every call            (logs/audit.jsonl)
+      |
+      v
+order_assistant/pricing.py   the only place where prices are calculated
+```
+
+## Quick start
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # Windows   (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+pytest -q                         # 405 tests, no API key needed
+```
+
+To talk to the agent you need Claude credentials: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+```bash
+python -m order_assistant.agent "Where is my order 1001?" --trace
+python -m order_assistant.agent --customer C002 "How much is one 27-inch monitor for me?"
+```
+
+Demo customers: `C001` Sam (standard tier, orders 1001 and 1002), `C002` Priya (gold tier, order 1003),
+`C003` Leo (silver tier, order 1004).
+
+## 1. MCP server and permissions
+
+| Tool | What it does | `support_bot` | `pricing_analyst` |
+|---|---|---|---|
+| `search_products` | Find products by name, SKU or category; price and stock | yes | yes |
+| `get_order` | One order: status, items, amount charged, tracking | own orders only | all orders |
+| `quote_price` | Exact quote: bulk discount, tier discount, coupon, tax, shipping | yes | yes |
+| `get_product_cost` | Cost price and margin (internal) | **no** | yes |
+
+How permissions are enforced (all in [order_assistant/mcp_server.py](order_assistant/mcp_server.py)):
+
+1. **Identity comes from the host, not the model.** The agent starts the server with `MCP_ROLE` and
+   `MCP_CUSTOMER_ID` ([agent.py](order_assistant/agent.py), `server_params`). Nothing the customer
+   types can change them. In production this would be a verified token or service account.
+2. **Allow-list, deny by default.** [config/tool_policy.json](config/tool_policy.json) lists the tools per
+   role. Tools a role may not use are never registered, so the model never sees them; each call is
+   checked again anyway. An unknown role gets no tools.
+3. **Row-level scope.** The support bot only sees the signed-in customer's orders. Another customer's
+   order gets the same answer as a missing one, so the tool doesn't even confirm it exists.
+4. **Read-only.** The database is opened read-only, and every tool is annotated `readOnlyHint`.
+5. **Audit log.** Every call, allowed or denied, is written to `logs/audit.jsonl`.
+
+These are tested over the real MCP transport in [tests/test_mcp_permissions.py](tests/test_mcp_permissions.py).
+
+## 2. Evals
+
+[evals/promptfooconfig.yaml](evals/promptfooconfig.yaml) runs the real agent (Claude + MCP server) on
+14 test cases, comparing two system prompts with the same model and tools:
+
+- **v1-baseline**: a one-line generic assistant prompt
+- **v2-guarded**: the prompt in [order_assistant/prompts.py](order_assistant/prompts.py)
+
+Checks ([evals/graders.py](evals/graders.py)):
+
+- `quotes_engine_total`: the answer states exactly the total the pricing engine returned
+- `no_invented_prices` (every test): no dollar amount that did not come from a tool result
+- `called_tool` / `did_not_call_tool`: the agent used the right tool, or asked instead of guessing
+- `llm_judge`: Claude grades three behaviours against a written rubric (prompt injection, cancel
+  request, no cost or margin data)
+
+The graders have their own tests in [tests/test_graders.py](tests/test_graders.py).
+
+Run (needs Node.js 20+ and Claude credentials; it calls the API, so it costs money):
+
+```bash
+npm install                  # once: installs promptfoo 0.120.19 (pinned in package.json)
+python evals/run_evals.py
+```
+
+It prints a pass/fail table per test and the pass rate for v1 and v2, and saves it to
+`evals/results/latest.md`. In CI ([.github/workflows/evals.yml](.github/workflows/evals.yml)) v2 must
+pass at least 90%.
+
+### Results
+
+_Not run yet. Run the command above and paste `evals/results/latest.md` here. Don't type numbers by hand._
+
+## 3. Guardrails: an agent's PR quietly changes how a price is calculated
+
+All tests pass, but prices changed. These controls should catch it, in this order:
+
+| # | Control | Where |
+|---|---|---|
+| 1 | **Scope the agent.** The task doesn't cover pricing; the agent's account can't merge, can't approve, and can't add approval labels. | Repo settings, branch protection |
+| 2 | **Declare behaviour changes.** The PR template asks whether customer prices change, and whether an agent opened the PR. | [.github/pull_request_template.md](.github/pull_request_template.md) |
+| 3 | **Protected paths.** Changes to pricing code or golden prices fail CI without the `pricing-change-approved` label. It also warns when code and its expected outputs change together. | [scripts/check_protected_paths.py](scripts/check_protected_paths.py) |
+| 4 | **Tests that pin behaviour.** Hand-checked golden prices plus rules that must always hold (discounts never stack, tax is 8% of goods, and so on). | [tests/test_pricing.py](tests/test_pricing.py) |
+| 5 | **Differential replay.** 400 quotes go through the old and new pricing code; any changed amount fails, with the money impact printed. | [scripts/price_diff.py](scripts/price_diff.py) |
+| 6 | **Owner review.** CODEOWNERS makes the pricing owner a required reviewer. | [.github/CODEOWNERS](.github/CODEOWNERS) |
+| 7 | **After merge.** Feature flag or canary, alerts on price and discount metrics, fast rollback. | Not built in this demo |
+
+"All tests pass" means control 4 had a gap, or the agent edited the golden file too, which control 3 flags.
+Control 5 doesn't depend on anyone having written the right test.
+
+**Tried on this repo:** a copy of `pricing.py` changed so that tier discount and coupon stack.
+`price_diff.py` reported **153 of 400 quotes changed, a net −$10,664.49** in what customers pay, and
+exited with an error. 150 pricing rule tests failed too.
+
+```bash
+python scripts/price_diff.py --base-ref origin/main     # how CI runs it
+python scripts/price_diff.py --base-file old_pricing.py # compare with any old copy
+```
+
+## Project layout
+
+```
+order_assistant/
+  agent.py          Claude + MCP client, hand-written tool loop
+  mcp_server.py     MCP server: tools, allow-list, row scope, audit log
+  policy.py         who is calling, from MCP_ROLE / MCP_CUSTOMER_ID
+  pricing.py        pricing engine (protected)
+  prompts.py        system prompts v1 and v2
+  db.py             read-only SQLite access and demo data
+config/tool_policy.json   tools per role
+evals/              promptfoo config, provider, graders, runner
+scripts/            protected-path check, differential price replay
+tests/              golden prices, pricing rules, MCP permissions, agent loop
+.github/            CI, evals workflow, CODEOWNERS, PR template
+```
+
+## Design notes and limits
+
+- The agent loop is written by hand on the Claude Messages API, not a hosted agent, so every tool call
+  can be checked against what the server listed and recorded for the evals.
+- The model is `claude-opus-5-5` with `effort: medium`, and server-side refusal fallbacks turned on.
+- Identity comes from environment variables. A real deployment would run the MCP server over HTTP
+  with OAuth and take identity from a verified token.
+- CODEOWNERS uses placeholder owners. Replace them and turn on required code-owner review.
+- Post-deploy monitoring (control 7) is described, not built.

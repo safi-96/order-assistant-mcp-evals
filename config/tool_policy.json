@@ -1,0 +1,15 @@
+{
+  "description": "Which MCP tools each role may use. Deny by default: an unknown role gets no tools. Changes to this file are protected (see scripts/check_protected_paths.py).",
+  "roles": {
+    "support_bot": {
+      "description": "Customer-facing assistant. Acts for one signed-in customer and can only see that customer's orders.",
+      "tools": ["search_products", "get_order", "quote_price"],
+      "order_scope": "own"
+    },
+    "pricing_analyst": {
+      "description": "Internal staff role. Can also see cost prices and every customer's orders.",
+      "tools": ["search_products", "get_order", "quote_price", "get_product_cost"],
+      "order_scope": "all"
+    }
+  }
+}

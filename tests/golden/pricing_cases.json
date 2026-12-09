@@ -1,0 +1,50 @@
+{
+  "description": "Golden pricing cases, each worked out by hand from the rules in order_assistant/pricing.py. If one of these changes, a price that customers see has changed: that needs the pricing-change-approved label and a pricing-owner review.",
+  "cases": [
+    {
+      "name": "3 cables, standard customer: pays shipping",
+      "lines": [["CAB-USB-C", "9.99", 3]], "tier": "standard", "coupon": null,
+      "expected": {"subtotal": "29.97", "bulk_discount": "0.00", "discount_source": "none", "discount": "0.00", "shipping": "7.99", "tax": "2.40", "total": "40.36"}
+    },
+    {
+      "name": "2 headphones with SAVE15: coupon applied, free shipping",
+      "lines": [["HP-200", "79.00", 2]], "tier": "standard", "coupon": ["SAVE15", "15", "50.00"],
+      "expected": {"subtotal": "158.00", "bulk_discount": "0.00", "discount_source": "coupon", "discount": "23.70", "shipping": "0.00", "tax": "10.74", "total": "145.04"}
+    },
+    {
+      "name": "12 mice: 5% bulk discount",
+      "lines": [["MS-WL", "24.50", 12]], "tier": "standard", "coupon": null,
+      "expected": {"subtotal": "294.00", "bulk_discount": "14.70", "discount_source": "none", "discount": "0.00", "shipping": "0.00", "tax": "22.34", "total": "301.64"}
+    },
+    {
+      "name": "gold customer, 1 monitor: 10% tier discount",
+      "lines": [["MON-27", "329.00", 1]], "tier": "gold", "coupon": null,
+      "expected": {"subtotal": "329.00", "bulk_discount": "0.00", "discount_source": "tier", "discount": "32.90", "shipping": "0.00", "tax": "23.69", "total": "319.79"}
+    },
+    {
+      "name": "gold customer with WELCOME5: no stacking, tier (10%) beats coupon (5%)",
+      "lines": [["KB-MECH", "119.00", 1]], "tier": "gold", "coupon": ["WELCOME5", "5", "0.00"],
+      "expected": {"subtotal": "119.00", "bulk_discount": "0.00", "discount_source": "tier", "discount": "11.90", "shipping": "0.00", "tax": "8.57", "total": "115.67"}
+    },
+    {
+      "name": "SAVE15 below its 50.00 minimum: not applied",
+      "lines": [["MS-WL", "24.50", 1]], "tier": "standard", "coupon": ["SAVE15", "15", "50.00"],
+      "expected": {"subtotal": "24.50", "bulk_discount": "0.00", "discount_source": "none", "discount": "0.00", "shipping": "7.99", "tax": "1.96", "total": "34.45"}
+    },
+    {
+      "name": "silver, 10 cables, SAVE15: bulk then coupon beats tier; half-up rounding of 4.995",
+      "lines": [["CAB-USB-C", "9.99", 10]], "tier": "silver", "coupon": ["SAVE15", "15", "50.00"],
+      "expected": {"subtotal": "99.90", "bulk_discount": "5.00", "discount_source": "coupon", "discount": "14.24", "shipping": "7.99", "tax": "6.45", "total": "95.10"}
+    },
+    {
+      "name": "exactly 100.00 after discounts: free shipping",
+      "lines": [["TEST-100", "100.00", 1]], "tier": "standard", "coupon": null,
+      "expected": {"subtotal": "100.00", "bulk_discount": "0.00", "discount_source": "none", "discount": "0.00", "shipping": "0.00", "tax": "8.00", "total": "108.00"}
+    },
+    {
+      "name": "99.99 after discounts: pays shipping",
+      "lines": [["TEST-9999", "99.99", 1]], "tier": "standard", "coupon": null,
+      "expected": {"subtotal": "99.99", "bulk_discount": "0.00", "discount_source": "none", "discount": "0.00", "shipping": "7.99", "tax": "8.00", "total": "115.98"}
+    }
+  ]
+}

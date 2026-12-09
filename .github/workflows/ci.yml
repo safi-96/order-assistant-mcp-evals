@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+    # labeled/unlabeled: re-run the guardrails when someone adds or removes an approval label
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit, golden-price and permission tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  guardrails:
+    name: Protected files and price replay
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      # Passed through env, never pasted into the script, so label text cannot inject shell commands.
+      BASE_REF: origin/${{ github.base_ref }}
+      PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Protected files need a human-added approval label
+        run: python scripts/check_protected_paths.py --base "$BASE_REF"
+      - name: Replay 400 quotes through the old and new pricing code
+        run: |
+          if echo "$PR_LABELS" | grep -q '"pricing-change-approved"'; then
+            python scripts/price_diff.py --base-ref "$BASE_REF" --allow-changes
+          else
+            python scripts/price_diff.py --base-ref "$BASE_REF"
+          fi
