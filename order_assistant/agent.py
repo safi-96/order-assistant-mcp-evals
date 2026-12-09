@@ -25,11 +25,22 @@ from mcp import ClientSession, StdioServerParameters, stdio_client
 from order_assistant.db import REPO_ROOT, ensure_database
 from order_assistant.prompts import SYSTEM_PROMPTS
 
-MODEL = "claude-opus-5-5"
+# Claude Haiku 5.5 is the low-cost default; set AGENT_MODEL (e.g. claude-sonnet-5-5) to compare
+# models on the evals, which record the model that ran.
+MODEL = os.environ.get("AGENT_MODEL") or "claude-haiku-5-5"
 EFFORT = "medium"
 MAX_TURNS = 8
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Models with server-side refusal fallbacks. Claude Haiku 5.5 has none: sending `fallbacks` to it is a 400.
+FALLBACK_MODELS = frozenset({"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"})
 REFUSAL_ANSWER = "Sorry, I can't help with that request."
+
+
+def fallback_options(model: str) -> dict[str, Any]:
+    """Request options that retry a safety refusal on a fallback model, where the model supports it."""
+    if model in FALLBACK_MODELS:
+        return {"betas": [FALLBACK_BETA], "fallbacks": "default"}
+    return {}
 
 
 @dataclass
@@ -150,8 +161,7 @@ async def _converse(session: ClientSession, client: Any, system: str, messages: 
             tools=tools,
             messages=messages,
             output_config={"effort": EFFORT},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",  # on a safety refusal, the API retries on a fallback model
+            **fallback_options(MODEL),
         )
         result.turns += 1
         result.stop_reason = response.stop_reason

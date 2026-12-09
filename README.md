@@ -11,7 +11,7 @@ Claude does the talking; every fact and every price comes from tools on the MCP 
 customer question
       |
       v
-order_assistant/agent.py ----> Claude (claude-opus-5-5, Messages API, hand-written tool loop)
+order_assistant/agent.py ----> Claude (claude-haiku-5-5, Messages API, hand-written tool loop)
       |   MCP over stdio            ^
       v                             | tool results
 order_assistant/mcp_server.py ------+
@@ -104,8 +104,8 @@ npm install                  # once: installs promptfoo 0.120.19 (pinned in pack
 python evals/run_evals.py
 ```
 
-It prints a pass/fail table per test and the pass rate for v1 and v2, and saves it to
-`evals/results/latest.md`. In CI ([.github/workflows/evals.yml](.github/workflows/evals.yml)) v2 must
+It prints the agent model, a pass/fail table per test and the pass rate for v1 and v2, and saves it
+to `evals/results/latest.md`. To compare a stronger model, set `AGENT_MODEL=claude-sonnet-5-5` first. In CI ([.github/workflows/evals.yml](.github/workflows/evals.yml)) v2 must
 pass at least 90%.
 
 ### Results
@@ -161,7 +161,12 @@ tests/              golden prices, pricing rules, MCP permissions, agent loop, c
 
 - The agent runs its own tool loop on the Claude Messages API, not a hosted agent, so every tool call
   can be checked against what the server listed and recorded for the evals.
-- The model is `claude-opus-5-5` with `effort: medium`, and server-side refusal fallbacks turned on.
+- The agent runs on `claude-haiku-5-5` (`effort: medium`): the tools do the hard work, so the
+  low-cost model is the default, and the evals show whether it is good enough. Set `AGENT_MODEL`
+  (e.g. `claude-sonnet-5-5`) to compare another model; the report names the model that ran.
+  Server-side refusal fallbacks are on for models that support them (Haiku 5.5 has none).
+- The LLM judge uses `claude-sonnet-5-5` (override with `JUDGE_MODEL`), a stronger model than the
+  one it grades.
 - Identity comes from environment variables. A real deployment would run the MCP server over HTTP
   with OAuth and take identity from a verified token.
 - CODEOWNERS only takes effect as a merge gate once "Require review from Code Owners" is turned on for `main`.

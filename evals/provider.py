@@ -15,8 +15,12 @@ import anthropic  # noqa: E402
 
 from order_assistant.agent import MODEL, MissingCredentials, run_agent  # noqa: E402
 
-# Claude Opus 5.5 list prices, USD per million tokens (for the cost column in promptfoo).
-INPUT_PRICE, OUTPUT_PRICE = 4.00, 20.00
+# List prices, USD per million tokens (input, output), for the cost column in promptfoo.
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),  # prompts up to 100K tokens; these are far smaller
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
 
 
 def call_api(prompt, options, context):
@@ -36,7 +40,7 @@ def call_api(prompt, options, context):
     except anthropic.APIConnectionError:
         return {"error": "Could not reach the Claude API (network error)."}
 
-    return {
+    response = {
         "output": result.answer,
         "metadata": {
             "prompt_version": version,
@@ -51,5 +55,8 @@ def call_api(prompt, options, context):
             "total": result.input_tokens + result.output_tokens,
             "numRequests": result.turns,
         },
-        "cost": (result.input_tokens * INPUT_PRICE + result.output_tokens * OUTPUT_PRICE) / 1_000_000,
     }
+    if MODEL in PRICES:
+        input_price, output_price = PRICES[MODEL]
+        response["cost"] = (result.input_tokens * input_price + result.output_tokens * output_price) / 1_000_000
+    return response

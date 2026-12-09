@@ -64,7 +64,11 @@ def summarize(path: Path) -> dict[str, tuple[int, int]]:
     tests: list[str] = []
     grid: dict[tuple[str, str], str] = {}
     totals: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    models: set[str] = set()
     for row in rows:
+        model = ((row.get("response") or {}).get("metadata") or {}).get("model")
+        if model:
+            models.add(model)
         provider = row["provider"].get("label") or row["provider"]["id"]
         test = (row.get("testCase") or {}).get("description") or row["vars"].get("question", "?")
         passed = bool(row.get("success"))
@@ -77,6 +81,8 @@ def summarize(path: Path) -> dict[str, tuple[int, int]]:
         totals[provider][1] += 1
 
     lines = [f"Eval results from {path.name}", ""]
+    if models:
+        lines += [f"Agent model: {', '.join(sorted(models))}", ""]
     lines.append("| Test | " + " | ".join(providers) + " |")
     lines.append("|---|" + "---|" * len(providers))
     for test in tests:

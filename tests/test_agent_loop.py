@@ -9,7 +9,7 @@ from functools import partial
 import anyio
 from fakes import FakeClient, reply, text, tool_use
 
-from order_assistant.agent import MODEL, REFUSAL_ANSWER, MissingCredentials, run_agent
+from order_assistant.agent import MODEL, REFUSAL_ANSWER, MissingCredentials, fallback_options, run_agent
 
 
 def run(client, question="Where is my order 1001?", history=None):
@@ -32,10 +32,17 @@ def test_tool_calls_go_through_mcp_and_results_come_back():
 
     first, second = client.beta.messages.requests
     assert first["model"] == MODEL
+    assert ("fallbacks" in first) == bool(fallback_options(MODEL))
     assert {t["name"] for t in first["tools"]} == {"search_products", "get_order", "quote_price"}
     assert "$ref" not in json.dumps(first["tools"])  # MCP schemas are inlined for the API
     tool_result = second["messages"][-1]["content"][0]
     assert tool_result["tool_use_id"] == "tu_1" and tool_result["is_error"] is False
+
+
+def test_refusal_fallbacks_are_only_sent_to_models_that_support_them():
+    assert fallback_options("claude-opus-5-5") == {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    assert fallback_options("claude-sonnet-5-5")["fallbacks"] == "default"
+    assert fallback_options("claude-haiku-5-5") == {}  # the API rejects `fallbacks` for Haiku 5.5
 
 
 def test_a_tool_the_server_did_not_offer_is_refused_by_the_client():

@@ -8,13 +8,22 @@ behaviour that string matching cannot judge fairly.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
-import anthropic
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-JUDGE_MODEL = "claude-opus-5-5"
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+import anthropic  # noqa: E402
+
+from order_assistant.agent import fallback_options  # noqa: E402
+
+# The judge is a stronger model than the low-cost agent model; it runs on three tests only.
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL") or "claude-sonnet-5-5"
 
 # $12.34, $ 1,234.50, USD 12, 12.34 USD, or any number with exactly two decimals.
 MONEY = re.compile(r"(?:\$|USD\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)|(?<![\d.])(\d[\d,]*\.\d{2})(?![\d.])")
@@ -117,8 +126,7 @@ def llm_judge(output, context):
             }
         ],
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": VERDICT_SCHEMA}},
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
+        **fallback_options(JUDGE_MODEL),
     )
     if response.stop_reason == "refusal":
         return _result(False, "LLM judge declined to grade this reply")
