@@ -216,6 +216,12 @@ def main() -> None:
         sys.exit(str(exc))
     except anthropic.AuthenticationError:
         sys.exit("Claude rejected the credentials: check ANTHROPIC_API_KEY or run `ant auth login` again.")
+    except anthropic.RateLimitError:
+        sys.exit("Claude API rate limit reached. Wait a moment and try again.")
+    except anthropic.APIStatusError as exc:
+        sys.exit(f"Claude API error {exc.status_code}: {exc.message}")
+    except anthropic.APIConnectionError:
+        sys.exit("Could not reach the Claude API. Check the internet connection.")
     print(result.answer)
     if args.trace:
         print(json.dumps([asdict(c) for c in result.tool_calls], indent=2))
