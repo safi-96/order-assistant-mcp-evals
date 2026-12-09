@@ -164,5 +164,5 @@ tests/              golden prices, pricing rules, MCP permissions, agent loop, c
 - The model is `claude-opus-5-5` with `effort: medium`, and server-side refusal fallbacks turned on.
 - Identity comes from environment variables. A real deployment would run the MCP server over HTTP
   with OAuth and take identity from a verified token.
-- CODEOWNERS uses placeholder owners. Replace them and turn on required code-owner review.
+- CODEOWNERS only takes effect as a merge gate once "Require review from Code Owners" is turned on for `main`.
 - Post-deploy monitoring (control 7) is described, not built.
