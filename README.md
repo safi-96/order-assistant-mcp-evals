@@ -1,6 +1,5 @@
 # Order Assistant: MCP tools, evals and guardrails
 
-A small demo project built in December 2026 for a job assessment, with AI assistance (Claude Code).
 It shows three things: an MCP server whose permissions are enforced in code, evals that run the real
 agent in CI, and the checks that stop a change that quietly alters prices. It is not production code,
 and all data is fictional.
