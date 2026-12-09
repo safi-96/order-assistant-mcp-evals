@@ -30,7 +30,7 @@ order_assistant/pricing.py   the only place where prices are calculated
 python -m venv .venv
 .venv\Scripts\activate            # Windows   (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-pytest -q                         # 417 tests, no API key needed
+pytest -q                         # 419 tests, no API key needed
 ```
 
 To talk to the agent you need Claude credentials: `ant auth login`, or set `ANTHROPIC_API_KEY`.
