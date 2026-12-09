@@ -31,10 +31,22 @@ order_assistant/pricing.py   the only place where prices are calculated
 python -m venv .venv
 .venv\Scripts\activate            # Windows   (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-pytest -q                         # 405 tests, no API key needed
+pytest -q                         # 417 tests, no API key needed
 ```
 
 To talk to the agent you need Claude credentials: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+**Chat page** (everything connected: page -> agent -> MCP server -> database):
+
+```bash
+python -m order_assistant.web     # then open http://127.0.0.1:8000
+```
+
+Pick who is signed in, the agent role and the prompt version on the left, chat in the middle, and
+watch the MCP server's audit log on the right. Each answer can be expanded to show the tool calls
+behind it. The page simulates a login: the model can never change who is signed in.
+
+**Command line:**
 
 ```bash
 python -m order_assistant.agent "Where is my order 1001?" --trace
@@ -132,6 +144,8 @@ python scripts/price_diff.py --base-file old_pricing.py # compare with any old c
 ```
 order_assistant/
   agent.py          Claude + MCP client, hand-written tool loop
+  web.py            local chat page server (standard library only)
+  static/chat.html  the chat page
   mcp_server.py     MCP server: tools, allow-list, row scope, audit log
   policy.py         who is calling, from MCP_ROLE / MCP_CUSTOMER_ID
   pricing.py        pricing engine (protected)
@@ -140,7 +154,7 @@ order_assistant/
 config/tool_policy.json   tools per role
 evals/              promptfoo config, provider, graders, runner
 scripts/            protected-path check, differential price replay
-tests/              golden prices, pricing rules, MCP permissions, agent loop
+tests/              golden prices, pricing rules, MCP permissions, agent loop, chat page
 .github/            CI, evals workflow, CODEOWNERS, PR template
 ```
 

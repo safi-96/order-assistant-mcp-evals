@@ -105,15 +105,25 @@ async def run_agent(
     role: str = "support_bot",
     customer_id: str | None = "C001",
     client: Any = None,
+    history: list[dict[str, Any]] | None = None,
 ) -> AgentResult:
+    """Answer one customer message.
+
+    Pass the same `history` list on every turn of a chat: it is only ever appended to,
+    so earlier turns (thinking blocks included) go back to the API unchanged.
+    """
     ensure_database()
     client = client or anthropic.AsyncAnthropic()
+    messages = history if history is not None else []
+    start = len(messages)
+    messages.append({"role": "user", "content": question})
     try:
         async with stdio_client(server_params(role, customer_id)) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
-                return await _converse(session, client, SYSTEM_PROMPTS[prompt_version], question)
+                result = await _converse(session, client, SYSTEM_PROMPTS[prompt_version], messages)
     except Exception as exc:
+        del messages[start:]  # a failed turn leaves the chat history as it was
         root = _root_cause(exc)
         if isinstance(root, TypeError) and "authentication" in str(root):
             # The SDK raises a plain TypeError when it finds no credentials at all.
@@ -121,13 +131,15 @@ async def run_agent(
         if root is exc:
             raise
         raise root from None
+    if result.stop_reason == "refusal":
+        del messages[start:]  # keep a declined turn out of the chat history
+    return result
 
 
-async def _converse(session: ClientSession, client: Any, system: str, question: str) -> AgentResult:
+async def _converse(session: ClientSession, client: Any, system: str, messages: list[dict[str, Any]]) -> AgentResult:
     result = AgentResult(answer="")
     tools = [to_claude_tool(t) for t in (await session.list_tools()).tools]
     exposed = {t["name"] for t in tools}
-    messages: list[dict[str, Any]] = [{"role": "user", "content": question}]
 
     response = None
     for _ in range(MAX_TURNS):

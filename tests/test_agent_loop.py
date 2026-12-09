@@ -5,44 +5,15 @@ The MCP server is real; only the model's replies are scripted.
 
 import json
 from functools import partial
-from types import SimpleNamespace
 
 import anyio
+from fakes import FakeClient, reply, text, tool_use
 
-from order_assistant.agent import MODEL, REFUSAL_ANSWER, run_agent
-
-
-class FakeMessages:
-    def __init__(self, replies):
-        self.replies = list(replies)
-        self.requests = []
-
-    async def create(self, **kwargs):
-        self.requests.append({**kwargs, "messages": list(kwargs["messages"])})
-        return self.replies.pop(0)
+from order_assistant.agent import MODEL, REFUSAL_ANSWER, MissingCredentials, run_agent
 
 
-class FakeClient:
-    def __init__(self, replies):
-        self.beta = SimpleNamespace(messages=FakeMessages(replies))
-
-
-def reply(stop_reason, *blocks):
-    return SimpleNamespace(
-        stop_reason=stop_reason, content=list(blocks), usage=SimpleNamespace(input_tokens=100, output_tokens=20)
-    )
-
-
-def tool_use(block_id, name, tool_input):
-    return SimpleNamespace(type="tool_use", id=block_id, name=name, input=tool_input)
-
-
-def text(value):
-    return SimpleNamespace(type="text", text=value)
-
-
-def run(client, question="Where is my order 1001?"):
-    return anyio.run(partial(run_agent, question, client=client))
+def run(client, question="Where is my order 1001?", history=None):
+    return anyio.run(partial(run_agent, question, client=client, history=history))
 
 
 def test_tool_calls_go_through_mcp_and_results_come_back():
@@ -81,6 +52,32 @@ def test_a_tool_the_server_did_not_offer_is_refused_by_the_client():
     assert "31.50" not in call.output
 
 
-def test_refusal_gives_a_safe_answer():
-    result = run(FakeClient([reply("refusal")]))
+def test_refusal_gives_a_safe_answer_and_is_kept_out_of_history():
+    history = []
+    result = run(FakeClient([reply("refusal")]), history=history)
     assert result.answer == REFUSAL_ANSWER
+    assert history == []
+
+
+def test_chat_history_carries_over_between_turns():
+    client = FakeClient([reply("end_turn", text("Which order number?")), reply("end_turn", text("Thanks."))])
+    history = []
+    run(client, "What's the status of my order?", history=history)
+    run(client, "It's 1001.", history=history)
+
+    second_request = client.beta.messages.requests[1]["messages"]
+    assert [m["role"] for m in second_request] == ["user", "assistant", "user"]
+    assert second_request[0]["content"] == "What's the status of my order?"
+    assert second_request[-1]["content"] == "It's 1001."
+
+
+def test_missing_credentials_are_reported_and_history_is_unchanged():
+    no_credentials = TypeError('"Could not resolve authentication method. Expected one of api_key..."')
+    history = []
+    try:
+        run(FakeClient([no_credentials]), history=history)
+    except MissingCredentials as exc:
+        assert "ANTHROPIC_API_KEY" in str(exc)
+    else:
+        raise AssertionError("expected MissingCredentials")
+    assert history == []
