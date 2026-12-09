@@ -1,8 +1,8 @@
 # Order Assistant: MCP tools, evals and guardrails
 
-It shows three things: an MCP server whose permissions are enforced in code, evals that run the real
-agent in CI, and the checks that stop a change that quietly alters prices. It is not production code,
-and all data is fictional.
+A demo project that shows three things: an MCP server whose permissions are enforced in code, evals
+that run the real agent in CI, and the checks that stop a change that quietly alters prices. All data
+is fictional.
 
 A customer-support agent for an online electronics shop answers questions about orders and prices.
 Claude does the talking; every fact and every price comes from tools on the MCP server.
@@ -159,7 +159,7 @@ tests/              golden prices, pricing rules, MCP permissions, agent loop, c
 
 ## Design notes and limits
 
-- The agent loop is written by hand on the Claude Messages API, not a hosted agent, so every tool call
+- The agent runs its own tool loop on the Claude Messages API, not a hosted agent, so every tool call
   can be checked against what the server listed and recorded for the evals.
 - The model is `claude-opus-5-5` with `effort: medium`, and server-side refusal fallbacks turned on.
 - Identity comes from environment variables. A real deployment would run the MCP server over HTTP
